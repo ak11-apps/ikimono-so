@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1A1330">
+<meta name="description" content="生き物が走って跳ぶ、片手で遊べるランゲーム。最高記録は端末に保存されます。">
+<title>いきもの走</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@400;700&family=M+PLUS+1+Code:wght@500;700&display=swap">
+<style>
+/* ─────────────────────────────────────────────
+   いきもの走 — 夕暮れの草原 / single visual world
+   ───────────────────────────────────────────── */
+:root{
+  --night:#1A1330;     /* 夜側の空・UIの地 */
+  --violet:#2E1F5E;    /* 空の上 */
+  --plum:#5B3A7E;      /* 遠景の丘 */
+  --coral:#FF8C6B;     /* 地平線 */
+  --mint:#7BE0AD;      /* 草の縁・アクセント */
+  --cream:#FFF4DA;     /* 文字 */
+  --gold:#FFD447;      /* 実・記録 */
+  --danger:#FF5470;    /* トゲ */
+  --dim:rgba(255,244,218,.62);
+  --line:rgba(255,244,218,.16);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;
+  background:var(--night);
+  color:var(--cream);
+  font-family:"Zen Maru Gothic","Hiragino Maru Gothic ProN",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  overscroll-behavior:none;
+  touch-action:manipulation;
+}
+#stage{
+  position:fixed; inset:0;
+  display:flex; align-items:center; justify-content:center;
+  background:
+    radial-gradient(120% 80% at 50% 0%, #2E1F5E 0%, #1A1330 70%);
+  padding:0;
+}
+#frame{
+  position:relative;
+  width:100%; height:100%;
+  overflow:hidden;
+  background:var(--night);
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+  -webkit-tap-highlight-color:transparent;
+}
+@media (min-width:600px) and (min-height:640px){
+  #stage{padding:20px}
+  #frame{max-width:560px; height:min(100%,860px); border-radius:26px; box-shadow:0 24px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(255,244,218,.10)}
+}
+canvas#game{display:block; width:100%; height:100%}
+
+/* ── HUD ───────────────────────────────── */
+#hud{
+  position:absolute; inset:0; pointer-events:none;
+  padding:calc(12px + env(safe-area-inset-top)) 14px 14px;
+  display:flex; justify-content:space-between; align-items:flex-start;
+  gap:10px; opacity:0; transition:opacity .25s ease;
+}
+#hud.on{opacity:1}
+.gauge{
+  background:rgba(26,19,48,.52);
+  border:1px solid var(--line);
+  border-radius:12px;
+  padding:6px 11px 7px;
+  backdrop-filter:blur(6px);
+}
+.gauge .lbl{
+  display:block; font-size:9px; letter-spacing:.18em;
+  color:var(--dim); font-weight:700; margin-bottom:1px;
+}
+.gauge .val{
+  display:block;
+  font-family:"M PLUS 1 Code",ui-monospace,monospace;
+  font-variant-numeric:tabular-nums; font-weight:700;
+  font-size:26px; line-height:1; color:var(--cream);
+}
+.gauge .val small{font-size:12px; color:var(--dim); margin-left:2px}
+#hudRight{text-align:right}
+#hudRight .val{font-size:18px}
+#fruitRow{color:var(--gold)}
+
+/* ── オーバーレイ共通 ───────────────────── */
+.sheet{
+  position:absolute; inset:0;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:18px;
+  padding:calc(22px + env(safe-area-inset-top)) 22px calc(22px + env(safe-area-inset-bottom));
+  background:linear-gradient(180deg, rgba(26,19,48,.72) 0%, rgba(26,19,48,.90) 60%, rgba(26,19,48,.96) 100%);
+  backdrop-filter:blur(3px);
+  text-align:center;
+  overflow-y:auto;
+}
+.sheet[hidden]{display:none!important}
+h1{
+  font-family:"Mochiy Pop One","Zen Maru Gothic",sans-serif;
+  font-weight:400; font-size:clamp(38px,12vw,58px); line-height:1;
+  margin:0; text-wrap:balance;
+  color:var(--cream);
+  text-shadow:0 4px 0 #5B3A7E, 0 8px 24px rgba(0,0,0,.5);
+}
+.eyebrow{
+  font-size:10px; letter-spacing:.42em; text-indent:.42em;
+  color:var(--mint); font-weight:700; margin:0;
+}
+.lede{margin:0; font-size:13px; line-height:1.75; color:var(--dim); max-width:30em}
+
+/* ── 生き物セレクト ─────────────────────── */
+.pickers{display:flex; gap:10px; width:100%; max-width:400px}
+.pick{
+  flex:1 1 0; min-width:0;
+  display:flex; flex-direction:column; align-items:center; gap:5px;
+  padding:11px 6px 12px;
+  background:rgba(91,58,126,.26);
+  border:1.5px solid var(--line);
+  border-radius:16px;
+  color:var(--cream); font:inherit; cursor:pointer;
+  transition:border-color .18s ease, background .18s ease, transform .18s ease;
+}
+.pick:hover{background:rgba(91,58,126,.42)}
+.pick[aria-pressed="true"]{
+  border-color:var(--mint);
+  background:rgba(123,224,173,.16);
+  transform:translateY(-3px);
+}
+.pick:focus-visible{outline:3px solid var(--gold); outline-offset:2px}
+.pick canvas{width:70px; height:70px; display:block}
+.pick .nm{font-weight:700; font-size:14px}
+.pick .sk{font-size:10px; line-height:1.4; color:var(--mint); min-height:2.8em; display:flex; align-items:center}
+.pick[aria-pressed="false"] .sk{color:var(--dim)}
+
+/* ── ボタン ─────────────────────────────── */
+.btn{
+  font-family:"Mochiy Pop One","Zen Maru Gothic",sans-serif;
+  font-size:19px; letter-spacing:.08em;
+  color:#1A1330; background:var(--mint);
+  border:0; border-radius:999px;
+  padding:15px 46px; cursor:pointer;
+  box-shadow:0 5px 0 #3E9D73;
+  transition:transform .1s ease, box-shadow .1s ease;
+}
+.btn:active{transform:translateY(4px); box-shadow:0 1px 0 #3E9D73}
+.btn:focus-visible{outline:3px solid var(--gold); outline-offset:3px}
+.btn.ghost{
+  background:transparent; color:var(--dim);
+  box-shadow:none; border:1.5px solid var(--line);
+  font-size:13px; padding:10px 24px;
+  font-family:"Zen Maru Gothic",sans-serif; font-weight:700;
+}
+.btn.ghost:active{transform:none}
+
+/* ── 記録表示 ───────────────────────────── */
+.record{
+  display:flex; align-items:baseline; gap:8px;
+  font-family:"M PLUS 1 Code",monospace; font-variant-numeric:tabular-nums;
+}
+.record .k{font-size:10px; letter-spacing:.2em; color:var(--dim); font-family:"Zen Maru Gothic",sans-serif; font-weight:700}
+.record .v{font-size:22px; font-weight:700; color:var(--gold)}
+.record .u{font-size:11px; color:var(--dim)}
+
+/* ── リザルト ───────────────────────────── */
+#resultDist{
+  font-family:"M PLUS 1 Code",monospace; font-variant-numeric:tabular-nums;
+  font-size:clamp(56px,20vw,86px); font-weight:700; line-height:.9;
+  color:var(--cream); margin:0;
+}
+#resultDist small{font-size:20px; color:var(--mint); margin-left:6px}
+.stats{
+  display:flex; gap:0; border:1px solid var(--line); border-radius:14px; overflow:hidden;
+}
+.stats div{
+  padding:9px 18px; min-width:88px;
+  border-right:1px solid var(--line);
+}
+.stats div:last-child{border-right:0}
+.stats .k{display:block; font-size:9px; letter-spacing:.18em; color:var(--dim); font-weight:700}
+.stats .v{
+  font-family:"M PLUS 1 Code",monospace; font-variant-numeric:tabular-nums;
+  font-size:19px; font-weight:700;
+}
+#badge{
+  font-family:"Mochiy Pop One",sans-serif; font-size:14px; letter-spacing:.1em;
+  color:#1A1330; background:var(--gold);
+  padding:7px 20px; border-radius:999px;
+  transform:rotate(-2.5deg);
+  box-shadow:0 4px 14px rgba(255,212,71,.34);
+  animation:pop .45s cubic-bezier(.2,1.6,.4,1) both;
+}
+@keyframes pop{from{transform:rotate(-2.5deg) scale(.4); opacity:0} to{transform:rotate(-2.5deg) scale(1); opacity:1}}
+#badge[hidden]{display:none!important}
+
+/* ── ミュート ───────────────────────────── */
+#mute{
+  position:absolute; right:12px; bottom:calc(12px + env(safe-area-inset-bottom));
+  width:38px; height:38px; border-radius:50%;
+  background:rgba(26,19,48,.55); border:1px solid var(--line);
+  color:var(--dim); font-size:15px; line-height:1; cursor:pointer;
+  display:flex; align-items:center; justify-content:center;
+  z-index:5;
+}
+#mute:focus-visible{outline:2px solid var(--gold); outline-offset:2px}
+
+/* ── 操作ヒント ─────────────────────────── */
+#hint{
+  position:absolute; left:0; right:0; bottom:16%;
+  text-align:center; font-size:13px; font-weight:700; color:var(--cream);
+  text-shadow:0 2px 10px rgba(26,19,48,.9);
+  pointer-events:none; opacity:0; transition:opacity .3s ease;
+}
+#hint.on{opacity:1; animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)}}
+@media (prefers-reduced-motion:reduce){
+  #hint.on,#badge{animation:none}
+  .btn,.pick{transition:none}
+}
+</style>
+</head>
+<body>
+<div id="stage">
+<div id="frame">
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div class="gauge"><span class="lbl">きょり</span><span class="val" id="hudDist">0<small>m</small></span></div>
+    <div class="gauge" id="hudRight">
+      <span class="lbl">さいこう / み</span>
+      <span class="val"><span id="hudBest">0</span><small>m</small></span>
+      <span class="val" id="fruitRow" style="font-size:15px">●<span id="hudFruit">0</span></span>
+    </div>
+  </div>
+
+  <div id="hint"></div>
+
+  <!-- タイトル -->
+  <section class="sheet" id="titleSheet">
+    <p class="eyebrow">CREATURE RUN</p>
+    <h1>いきもの走</h1>
+    <div class="record"><span class="k">さいこう記録</span><span class="v" id="bestVal">0</span><span class="u">m</span></div>
+    <div class="pickers" id="pickers"></div>
+    <button class="btn" id="startBtn">はしる</button>
+    <p class="lede">タップでジャンプ。長おしでふんわり高く跳ぶ。<br>穴に落ちる／トゲとハチに当たるとおしまい。</p>
+  </section>
+
+  <!-- リザルト -->
+  <section class="sheet" id="overSheet" hidden>
+    <span id="badge" hidden>さいこう記録こうしん！</span>
+    <p class="eyebrow" id="overWho">うさぎ</p>
+    <p id="resultDist">0<small>m</small></p>
+    <div class="stats">
+      <div><span class="k">さいこう</span><span class="v" id="overBest">0</span></div>
+      <div><span class="k">み</span><span class="v" id="overFruit">0</span></div>
+      <div><span class="k">ボーナス</span><span class="v" id="overBonus">0</span></div>
+    </div>
+    <button class="btn" id="retryBtn">もういちど</button>
+    <button class="btn ghost" id="backBtn">いきものを えらぶ</button>
+  </section>
+
+  <button id="mute" aria-label="音のオン・オフ">♪</button>
+</div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ══════════════════════════════════════════
+   0. 保存データ
+   ══════════════════════════════════════════ */
+const SAVE_KEY = 'ikimono-so:v1';
+const save = (() => {
+  const def = { best:0, bestWho:'', plays:0, fruits:0, who:'rabbit', muted:false };
+  let d = { ...def };
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) d = { ...def, ...JSON.parse(raw) };
+  } catch (e) { /* プライベートモード等。既定値で続行 */ }
+  return {
+    get d(){ return d; },
+    put(patch){
+      d = { ...d, ...patch };
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch (e) {}
+    }
+  };
+})();
+
+/* ══════════════════════════════════════════
+   1. 生き物データ
+   ══════════════════════════════════════════ */
+const CREATURES = {
+  rabbit: {
+    name:'うさぎ', skill:'ジャンプが 高い',
+    body:'#FFF4DA', shade:'#E8D5B0', belly:'#FFFFFF', ear:'#FFB9C6',
+    jump:-760, dbl:0, speed:1.0, shell:false, earType:'long', tail:'puff'
+  },
+  squirrel: {
+    name:'りす', skill:'空中で もう一度 跳べる',
+    body:'#F0904A', shade:'#CE6F33', belly:'#FFE2C0', ear:'#F0904A',
+    jump:-690, dbl:-620, speed:1.0, shell:false, earType:'round', tail:'bushy'
+  },
+  turtle: {
+    name:'かめ', skill:'こうらで 一度だけ 耐える',
+    body:'#7BE0AD', shade:'#4FB086', belly:'#D8F7E6', ear:'#7BE0AD',
+    jump:-670, dbl:0, speed:0.9, shell:true, earType:'none', tail:'stub'
+  }
+};
+
+/* ══════════════════════════════════════════
+   2. キャンバス / 座標系
+   世界の高さを 540 の論理単位に固定し、
+   端末サイズにかかわらず同じ挙動にする
+   ══════════════════════════════════════════ */
+const VH = 540;          // 遊びの帯の高さ（物理はこの単位で固定）
+const MINW = 470;        // 先を読むために必ず見せる横幅
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+let VW = 500, VIEWH = 540, BELOW = 0, Y0 = 0, scale = 1, dpr = 1;
+
+function resize(){
+  const r = cv.getBoundingClientRect();
+  const w = r.width || 320, h = r.height || 560;
+  dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  cv.width  = Math.max(1, Math.round(w * dpr));
+  cv.height = Math.max(1, Math.round(h * dpr));
+  // 横 MINW・縦 VH のどちらも必ず収まる倍率
+  scale = Math.min(w / MINW, h / VH);
+  VW    = w / scale;
+  VIEWH = h / scale;
+  // 余った縦は 7 割を空に、3 割を足もとの土に回す
+  BELOW = Math.min(170, (VIEWH - VH) * .3);
+  Y0    = VIEWH - VH - BELOW;
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+
+/* ══════════════════════════════════════════
+   3. 音（WebAudio・アセットなし）
+   ══════════════════════════════════════════ */
+const sfx = (() => {
+  let ac = null, muted = save.d.muted;
+  const ready = () => {
+    if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ return null; } }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  };
+  function tone(freq, dur, type='square', vol=.1, slide=0){
+    if (muted) return;
+    const a = ready(); if (!a) return;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, a.currentTime);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq+slide), a.currentTime+dur);
+    g.gain.setValueAtTime(vol, a.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0008, a.currentTime + dur);
+    o.connect(g); g.connect(a.destination);
+    o.start(); o.stop(a.currentTime + dur + .02);
+  }
+  return {
+    unlock: ready,
+    get muted(){ return muted; },
+    toggle(){ muted = !muted; save.put({muted}); if (!muted) tone(660,.08,'triangle',.08); return muted; },
+    jump(){ tone(430,.13,'square',.07,320); },
+    dbl(){ tone(620,.12,'square',.06,300); },
+    land(){ tone(150,.07,'sine',.07,-60); },
+    fruit(){ tone(880,.07,'triangle',.09); setTimeout(()=>tone(1320,.09,'triangle',.07),55); },
+    guard(){ tone(240,.18,'sawtooth',.08,180); },
+    dead(){ tone(320,.45,'sawtooth',.09,-260); },
+    record(){ [0,110,220,360].forEach((d,i)=>setTimeout(()=>tone([660,880,1100,1320][i],.14,'triangle',.08),d)); }
+  };
+})();
+
+/* ══════════════════════════════════════════
+   4. ゲーム状態
+   ══════════════════════════════════════════ */
+const S = { TITLE:0, PLAY:1, DEAD:2 };
+let state = S.TITLE;
+
+const G_FALL = 2600;   // 落下時の重力
+const G_HOLD = 1500;   // 長おし中（上昇）の重力
+const HOLD_MAX = 0.30; // 長おしが効く最大秒数
+const PW = 40, PH = 46;
+
+let who = CREATURES[save.d.who] ? save.d.who : 'rabbit';
+let spec = CREATURES[who];
+
+const P = { x:0, y:0, vy:0, ground:false, coyote:0, jumps:0, holding:false, hold:0, run:0, shell:false, squash:1 };
+let camX = 0, startX = 0, speed = 300, meters = 0, fruits = 0, alive = true;
+let plats = [], spikes = [], bees = [], berries = [], parts = [];
+let nextX = 0, shake = 0, deadAt = 0, flash = 0;
+let hills = [], stars = [];
+
+const rnd = (a,b) => a + Math.random() * (b - a);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+/* ── 地形の生成 ────────────────────────── */
+function difficulty(){ return Math.min(1, meters / 900); }
+
+function addPlatform(x, w, y){
+  plats.push({ x, w, y });
+  const d = difficulty();
+
+  // トゲ：足場のはしを避けて置く
+  const room = w - 150;
+  if (room > 0 && Math.random() < .18 + d * .5){
+    const n = Math.random() < d * .5 ? 2 : 1;
+    const sx = x + 80 + Math.random() * room;
+    for (let i = 0; i < n; i++){
+      const px = sx + i * 30;
+      if (px < x + w - 60) spikes.push({ x:px, y, w:26, h:30 });
+    }
+  }
+
+  // ハチ：足場の上を漂う空中の敵
+  if (w > 240 && Math.random() < d * .42){
+    const mine = spikes.filter(s => s.x >= x && s.x <= x + w);
+    let bx = 0;
+    for (let tries = 0; tries < 7; tries++){
+      bx = x + w * rnd(.28, .72);
+      if (mine.every(s => Math.abs(s.x - bx) > 150)) break;
+      bx = NaN;
+    }
+    if (!Number.isNaN(bx)) bees.push({ x:bx, y: y - rnd(112,165), amp: rnd(8,20), ph: Math.random()*6.28, alive:true });
+  }
+
+  // 実：ふわりと弧を描いて並ぶ
+  if (Math.random() < .75){
+    const n = Math.floor(rnd(3, 6));
+    const bx = x + rnd(40, Math.max(50, w - n*34 - 40));
+    for (let i = 0; i < n; i++){
+      const t = i / Math.max(1, n - 1);
+      berries.push({ x: bx + i*34, y: y - 64 - Math.sin(t * Math.PI) * 58, got:false });
+    }
+  }
+}
+
+function generate(){
+  while (nextX < camX + VW + 600){
+    const d = difficulty();
+    const prev = plats[plats.length - 1];
+    const gap = plats.length === 0 ? 0 : rnd(70 + speed*.10, speed * (.30 + d*.18));
+    let y = prev ? prev.y + rnd(-1, 1) * (40 + d*70) : VH * .72;
+    y = Math.max(VH * .46, Math.min(VH * .86, y));
+    // 段差は必ず一度のジャンプで登れる高さに収める
+    if (prev && prev.y - y > 110) y = prev.y - 110;
+    const w = rnd(190, 420 - d * 110);
+    addPlatform(nextX + gap, w, Math.round(y));
+    nextX += gap + w;
+  }
+}
+
+function cull(){
+  const edge = camX - 200;
+  plats   = plats.filter(p => p.x + p.w > edge);
+  spikes  = spikes.filter(s => s.x + s.w > edge);
+  bees    = bees.filter(b => b.x + 30 > edge);
+  berries = berries.filter(b => b.x + 20 > edge);
+  parts   = parts.filter(p => p.life > 0);
+}
+
+function makeScenery(){
+  hills = [];
+  for (let layer = 0; layer < 2; layer++){
+    const pts = [];
+    for (let i = 0; i <= 26; i++) pts.push(rnd(.2, 1));
+    hills.push({ pts, depth: layer === 0 ? .18 : .34 });
+  }
+  stars = [];
+  for (let i = 0; i < 52; i++) stars.push({ x:Math.random()*2200, ny:Math.random(), r:rnd(.7,1.9), tw:Math.random()*6.28 });
+}
+makeScenery();
+
+/* ══════════════════════════════════════════
+   5. 開始 / 終了
+   ══════════════════════════════════════════ */
+function reset(){
+  spec = CREATURES[who];
+  plats = []; spikes = []; bees = []; berries = []; parts = [];
+  camX = 0; nextX = 0; meters = 0; fruits = 0; alive = true; shake = 0; flash = 0;
+  speed = 300 * spec.speed;
+  // 出だしは安全な長い足場
+  addPlatform(0, 900, Math.round(VH * .72));
+  spikes = []; bees = [];
+  nextX = 900;
+  P.x = VW * .28 + 40;
+  startX = P.x;
+  P.y = VH * .72; P.vy = 0; P.ground = true; P.coyote = 0;
+  P.jumps = 0; P.holding = false; P.hold = 0; P.run = 0; P.squash = 1;
+  P.shell = spec.shell;
+  camX = P.x - VW * .28;
+  generate();
+}
+
+function startGame(){
+  sfx.unlock();
+  resize();
+  reset();
+  state = S.PLAY;
+  titleSheet.hidden = true; overSheet.hidden = true;
+  hud.classList.add('on');
+  hint.textContent = 'タップで ジャンプ';
+  hint.classList.add('on');
+  setTimeout(() => hint.classList.remove('on'), 2200);
+}
+
+function die(){
+  if (!alive) return;
+  alive = false;
+  state = S.DEAD;
+  deadAt = performance.now();
+  shake = 16;
+  burst(P.x, P.y - PH/2, spec.body, 26);
+  sfx.dead();
+  hud.classList.remove('on');
+  hint.classList.remove('on');
+
+  const dist = Math.floor(meters);
+  const bonus = fruits * 8;
+  const total = dist + bonus;
+  const isRecord = total > save.d.best;
+  save.put({
+    best: Math.max(save.d.best, total),
+    bestWho: isRecord ? who : save.d.bestWho,
+    plays: save.d.plays + 1,
+    fruits: save.d.fruits + fruits,
+    who
+  });
+
+  setTimeout(() => {
+    overWho.textContent = spec.name + ' の きろく';
+    resultDist.innerHTML = total + '<small>m</small>';
+    overBest.textContent = save.d.best;
+    overFruit.textContent = fruits;
+    overBonus.textContent = '+' + bonus;
+    badge.hidden = !isRecord;
+    overSheet.hidden = false;
+    if (isRecord) sfx.record();
+    syncBest();
+  }, 900);
+}
+
+function burst(x, y, color, n){
+  for (let i = 0; i < n; i++){
+    parts.push({
+      x, y, vx: rnd(-260,260), vy: rnd(-380,80),
+      r: rnd(2,5.5), life: rnd(.4,.9), max:.9, color, g: 1400
+    });
+  }
+}
+function dust(x, y){
+  for (let i = 0; i < 5; i++){
+    parts.push({ x, y, vx: rnd(-150,-20), vy: rnd(-120,-10), r: rnd(2,4.5), life: rnd(.25,.5), max:.5, color:'#C9B8E8', g: 500 });
+  }
+}
+
+/* ══════════════════════════════════════════
+   6. 入力
+   ══════════════════════════════════════════ */
+function jump(){
+  if (state !== S.PLAY) return;
+  if (P.ground || P.coyote > 0){
+    P.vy = spec.jump; P.ground = false; P.coyote = 0;
+    P.jumps = 1; P.holding = true; P.hold = 0; P.squash = .78;
+    dust(P.x - 10, P.y); sfx.jump();
+  } else if (spec.dbl && P.jumps === 1){
+    P.vy = spec.dbl; P.jumps = 2; P.holding = true; P.hold = 0; P.squash = .82;
+    burst(P.x, P.y - PH*.4, '#FFF4DA', 7); sfx.dbl();
+  }
+}
+const frame = document.getElementById('frame');
+frame.addEventListener('pointerdown', e => {
+  if (e.target.closest('button')) return;
+  e.preventDefault(); sfx.unlock(); jump();
+}, { passive:false });
+frame.addEventListener('pointerup',     () => { P.holding = false; });
+frame.addEventListener('pointercancel', () => { P.holding = false; });
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp'){
+    e.preventDefault();
+    if (state === S.PLAY) jump();
+    else if (state === S.TITLE) startGame();
+    else if (state === S.DEAD && !overSheet.hidden) startGame();
+  }
+});
+window.addEventListener('keyup', e => { if (e.code === 'Space' || e.code === 'ArrowUp') P.holding = false; });
+
+/* ══════════════════════════════════════════
+   7. 更新
+   ══════════════════════════════════════════ */
+function update(dt){
+  if (state !== S.PLAY){
+    if (shake > 0) shake = Math.max(0, shake - dt * 40);
+    stepParts(dt);
+    return;
+  }
+
+  const d = difficulty();
+  speed = (300 + d * 260) * spec.speed;
+  P.x += speed * dt;
+  camX = P.x - VW * .28;
+  meters = (P.x - startX) / 12;
+  P.run += dt * speed / 34;
+
+  // 縦方向
+  const prevFeet = P.y;
+  if (P.holding && P.vy < 0 && P.hold < HOLD_MAX){
+    P.hold += dt;
+    P.vy += G_HOLD * dt;
+  } else {
+    P.vy += G_FALL * dt;
+  }
+  P.vy = Math.min(P.vy, 1700);
+  P.y += P.vy * dt;
+
+  // 着地判定（上から交差したときだけ乗る）
+  const wasGround = P.ground;
+  P.ground = false;
+  for (const p of plats){
+    if (P.x + PW/2 <= p.x || P.x - PW/2 >= p.x + p.w) continue;
+    if (P.vy >= 0 && prevFeet <= p.y + 1 && P.y >= p.y){
+      P.y = p.y; P.vy = 0; P.ground = true; P.jumps = 0; P.hold = HOLD_MAX;
+      if (!wasGround){ P.squash = 1.22; dust(P.x - 12, P.y); sfx.land(); }
+      break;
+    }
+    if (Math.abs(P.y - p.y) < 1 && P.vy === 0){ P.ground = true; P.jumps = 0; break; }
+  }
+  P.coyote = P.ground ? .09 : Math.max(0, P.coyote - dt);
+  P.squash += (1 - P.squash) * Math.min(1, dt * 14);
+
+  // 壁に激突（段差の側面に突っ込んだ）
+  for (const p of plats){
+    if (P.x + PW/2 > p.x + 2 && P.x - PW/2 < p.x + p.w - 2 && P.y > p.y + 6 && P.y - PH < p.y + 30){
+      hit(); break;
+    }
+  }
+
+  // トゲ
+  for (const s of spikes){
+    if (P.x + PW/2 - 6 > s.x && P.x - PW/2 + 6 < s.x + s.w &&
+        P.y > s.y - s.h + 6 && P.y - PH < s.y){ hit(); break; }
+  }
+
+  // ハチ
+  for (const b of bees){
+    if (!b.alive) continue;
+    b.ph += dt * 3.4;
+    const by = b.y + Math.sin(b.ph) * b.amp;
+    const cx2 = Math.max(P.x - PW/2, Math.min(b.x, P.x + PW/2));
+    const cy2 = Math.max(P.y - PH, Math.min(by, P.y));
+    if ((b.x-cx2)**2 + (by-cy2)**2 < 19*19){ b.alive = false; hit(); break; }
+  }
+
+  // 実
+  for (const f of berries){
+    if (f.got) continue;
+    if (Math.abs(f.x - P.x) < 30 && Math.abs(f.y - (P.y - PH/2)) < 36){
+      f.got = true; fruits++;
+      burst(f.x, f.y, '#FFD447', 8); sfx.fruit();
+    }
+  }
+
+  // 落下死
+  if (P.y - PH > VH + BELOW + 70) die();
+
+  generate(); cull(); stepParts(dt);
+  if (shake > 0) shake = Math.max(0, shake - dt * 40);
+  if (flash > 0) flash = Math.max(0, flash - dt * 3);
+
+  hudDist.innerHTML = Math.floor(meters) + '<small>m</small>';
+  hudFruit.textContent = fruits;
+}
+
+function hit(){
+  if (!alive) return;
+  if (P.shell){                       // かめのこうら：一度だけ耐える
+    P.shell = false; flash = 1; shake = 10;
+    P.vy = -420; P.x += 6;
+    burst(P.x, P.y - PH/2, '#7BE0AD', 14);
+    sfx.guard();
+    return;
+  }
+  die();
+}
+
+function stepParts(dt){
+  for (const p of parts){
+    p.life -= dt;
+    p.vy += p.g * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+  }
+}
+
+/* ══════════════════════════════════════════
+   8. 描画
+   ══════════════════════════════════════════ */
+function groundLine(){ return Y0 + VH * .72; }
+
+function sky(t){
+  const gl = groundLine();
+  ctx.fillStyle = '#1E1540';
+  ctx.fillRect(0, 0, VW, VIEWH);
+  const top = Math.max(-40, gl - 660);
+  const g = ctx.createLinearGradient(0, top, 0, gl + 70);
+  g.addColorStop(0,   '#241A4A');
+  g.addColorStop(.34, '#4B2E6E');
+  g.addColorStop(.64, '#B4527A');
+  g.addColorStop(.84, '#FF8C6B');
+  g.addColorStop(1,   '#FFC08A');
+  ctx.fillStyle = g; ctx.fillRect(0, top, VW, VIEWH - top);
+
+  // 星
+  const band = Math.max(60, gl - 190);
+  for (const s of stars){
+    const sx = (s.x - camX * .05) % (VW + 200);
+    const x = sx < -100 ? sx + VW + 200 : sx;
+    const y = s.ny * band;
+    const a = (.34 + Math.sin(t*1.6 + s.tw) * .28) * (1 - s.ny);
+    if (a <= 0) continue;
+    ctx.globalAlpha = a; ctx.fillStyle = '#FFF4DA';
+    ctx.beginPath(); ctx.arc(x, y, s.r, 0, 6.3); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // 夕陽
+  const sunY = gl - 118;
+  ctx.fillStyle = 'rgba(255,196,110,.16)';
+  ctx.beginPath(); ctx.arc(VW*.76, sunY, 96, 0, 6.3); ctx.fill();
+  ctx.fillStyle = '#FFD98E';
+  ctx.beginPath(); ctx.arc(VW*.76, sunY, 50, 0, 6.3); ctx.fill();
+}
+
+function hillsDraw(){
+  const colors = ['rgba(91,58,126,.55)', 'rgba(46,31,94,.85)'];
+  const gl = groundLine();
+  hills.forEach((h, i) => {
+    const base = gl + (i === 0 ? 10 : 54);
+    const amp  = i === 0 ? 78 : 112;
+    const step = i === 0 ? 190 : 260;
+    const off  = -(camX * h.depth) % (step * h.pts.length);
+    ctx.fillStyle = colors[i];
+    ctx.beginPath(); ctx.moveTo(-step, VIEWH);
+    for (let k = -1; k <= h.pts.length; k++){
+      const idx = ((k % h.pts.length) + h.pts.length) % h.pts.length;
+      const x = off + k * step;
+      ctx.lineTo(x, base - h.pts[idx] * amp);
+    }
+    ctx.lineTo(VW + step, VIEWH); ctx.closePath(); ctx.fill();
+  });
+}
+
+function platform(p){
+  const x = p.x - camX, y = p.y;
+  const h = VH + BELOW - y + 200;
+  ctx.fillStyle = '#1D1433';
+  ctx.fillRect(x, y + 12, p.w, h);
+  ctx.fillStyle = 'rgba(123,224,173,.20)';
+  ctx.fillRect(x, y + 12, 3, h);
+  ctx.fillRect(x + p.w - 3, y + 12, 3, h);
+  // 草の縁
+  ctx.fillStyle = '#7BE0AD';
+  ctx.fillRect(x, y, p.w, 13);
+  ctx.fillStyle = '#4FB086';
+  ctx.fillRect(x, y + 13, p.w, 6);
+  // 土の模様
+  ctx.fillStyle = 'rgba(255,244,218,.035)';
+  for (let i = 0; i < p.w; i += 52){
+    ctx.beginPath(); ctx.ellipse(x + i + 12, y + 40, 9, 3, 0, 0, 6.3); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x + i + 34, y + 70, 6, 2.4, 0, 0, 6.3); ctx.fill();
+  }
+  // 草の先
+  ctx.fillStyle = '#9DF0C4';
+  for (let i = 5; i < p.w - 5; i += 16){
+    const hh = 3 + ((i * 7) % 3);
+    ctx.beginPath(); ctx.ellipse(x + i, y, 2.2, hh, 0, Math.PI, 0); ctx.fill();
+  }
+}
+
+function spikeDraw(s){
+  const x = s.x - camX;
+  ctx.fillStyle = '#FF5470';
+  ctx.beginPath();
+  ctx.moveTo(x, s.y); ctx.lineTo(x + s.w/2, s.y - s.h); ctx.lineTo(x + s.w, s.y);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,244,218,.45)';
+  ctx.beginPath();
+  ctx.moveTo(x + s.w/2, s.y - s.h); ctx.lineTo(x + s.w*.66, s.y); ctx.lineTo(x + s.w/2, s.y);
+  ctx.closePath(); ctx.fill();
+}
+
+function beeDraw(b, t){
+  const x = b.x - camX, y = b.y + Math.sin(b.ph) * b.amp;
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(255,244,218,.5)';
+  const w = Math.sin(t * 34) * 5;
+  ctx.beginPath(); ctx.ellipse(-4, -12 + w, 11, 6, -.5, 0, 6.3); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(6, -12 - w, 11, 6, .5, 0, 6.3); ctx.fill();
+  ctx.fillStyle = '#FFD447';
+  ctx.beginPath(); ctx.ellipse(0, 0, 15, 12, 0, 0, 6.3); ctx.fill();
+  ctx.fillStyle = '#3A2A1A';
+  ctx.fillRect(-3, -11, 5, 22); ctx.fillRect(6, -9, 5, 18);
+  ctx.beginPath(); ctx.arc(-9, -3, 2.1, 0, 6.3); ctx.fill();
+  ctx.restore();
+}
+
+function berryDraw(f, t){
+  if (f.got) return;
+  const x = f.x - camX, y = f.y + Math.sin(t*3 + f.x*.01) * 4;
+  ctx.fillStyle = 'rgba(255,212,71,.13)';
+  ctx.beginPath(); ctx.arc(x, y, 14, 0, 6.3); ctx.fill();
+  ctx.fillStyle = '#FFD447';
+  ctx.beginPath(); ctx.arc(x, y, 9.5, 0, 6.3); ctx.fill();
+  ctx.fillStyle = '#FFF4DA';
+  ctx.beginPath(); ctx.arc(x - 3, y - 3.4, 3, 0, 6.3); ctx.fill();
+  ctx.strokeStyle = '#7BE0AD'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(x + 5, y - 15); ctx.stroke();
+}
+
+/* ── 生き物を描く（3種を1つの関数で） ─────── */
+function drawCreature(c, sp, x, y, s, t, opt){
+  const o = opt || {};
+  const air = !!o.air, run = o.run || 0, sq = o.squash || 1, guard = o.guard;
+  c.save();
+  c.translate(x, y);
+  c.scale(s / 46, s / 46);
+  c.scale(1 / sq, sq);            // 着地でぷにっと潰れる
+  const bob = air ? 0 : Math.sin(run * 2) * 1.6;
+
+  // 影
+  if (!air && !o.flat){
+    c.fillStyle = 'rgba(26,19,48,.28)';
+    c.beginPath(); c.ellipse(0, 2, 24, 5, 0, 0, 6.3); c.fill();
+  }
+  c.translate(0, bob);
+
+  // しっぽ
+  if (sp.tail === 'bushy'){
+    c.fillStyle = sp.shade;
+    c.beginPath();
+    c.moveTo(-14, -18);
+    c.quadraticCurveTo(-40, -26, -33, -52);
+    c.quadraticCurveTo(-24, -66, -12, -50);
+    c.quadraticCurveTo(-20, -36, -8, -22);
+    c.closePath(); c.fill();
+  } else if (sp.tail === 'puff'){
+    c.fillStyle = '#FFFFFF';
+    c.beginPath(); c.arc(-20, -22, 8.5, 0, 6.3); c.fill();
+  } else {
+    c.fillStyle = sp.shade;
+    c.beginPath(); c.ellipse(-20, -18, 7, 5, .4, 0, 6.3); c.fill();
+  }
+
+  // 脚
+  const legA = air ? -.5 : Math.sin(run) * .9;
+  const legB = air ?  .5 : Math.sin(run + Math.PI) * .9;
+  c.fillStyle = sp.shade;
+  [[-7, legA], [8, legB]].forEach(([lx, a]) => {
+    c.save(); c.translate(lx, -12); c.rotate(a * .6);
+    c.beginPath(); c.ellipse(0, 7.5, 4.6, 8.5, 0, 0, 6.3); c.fill();
+    c.restore();
+  });
+
+  // からだ
+  c.fillStyle = sp.body;
+  c.beginPath(); c.ellipse(0, -24, 21, 17, 0, 0, 6.3); c.fill();
+  c.fillStyle = sp.belly;
+  c.beginPath(); c.ellipse(2, -19, 14, 10, 0, 0, 6.3); c.fill();
+
+  // こうら
+  if (sp.shell){
+    c.fillStyle = guard === false ? '#8A7F6B' : '#3E8F6A';
+    c.beginPath(); c.ellipse(-2, -30, 20, 15, 0, Math.PI, 0); c.fill();
+    c.fillStyle = 'rgba(26,19,48,.22)';
+    c.beginPath(); c.arc(-2, -30, 9, Math.PI, 0); c.fill();
+  }
+
+  // あたま
+  const hx = 16, hy = -34;
+  if (sp.earType === 'long'){
+    c.fillStyle = sp.body;
+    [[-3,-6],[5,-2]].forEach(([ex, rot]) => {
+      c.save(); c.translate(hx + ex, hy - 8); c.rotate(rot * .06);
+      c.beginPath(); c.ellipse(0, -13, 4.6, 15, 0, 0, 6.3); c.fill();
+      c.fillStyle = sp.ear;
+      c.beginPath(); c.ellipse(0, -13, 2.3, 10, 0, 0, 6.3); c.fill();
+      c.fillStyle = sp.body;
+      c.restore();
+    });
+  } else if (sp.earType === 'round'){
+    c.fillStyle = sp.shade;
+    c.beginPath(); c.arc(hx - 5, hy - 12, 6, 0, 6.3); c.fill();
+    c.beginPath(); c.arc(hx + 7, hy - 11, 5.4, 0, 6.3); c.fill();
+  }
+  c.fillStyle = sp.body;
+  c.beginPath(); c.arc(hx, hy, 14, 0, 6.3); c.fill();
+
+  // 顔
+  c.fillStyle = '#FFFFFF';
+  c.beginPath(); c.ellipse(hx + 5, hy - 2, 5.2, 5.8, 0, 0, 6.3); c.fill();
+  c.fillStyle = '#241A3D';
+  c.beginPath(); c.arc(hx + 6.6, hy - 2, 2.9, 0, 6.3); c.fill();
+  c.fillStyle = '#FFFFFF';
+  c.beginPath(); c.arc(hx + 7.6, hy - 3.4, 1.1, 0, 6.3); c.fill();
+  c.fillStyle = '#E2617C';
+  c.beginPath(); c.ellipse(hx + 13, hy + 3, 2.6, 2.1, 0, 0, 6.3); c.fill();
+  c.fillStyle = 'rgba(255,148,160,.45)';
+  c.beginPath(); c.ellipse(hx - 3, hy + 4, 4, 2.6, 0, 0, 6.3); c.fill();
+
+  c.restore();
+}
+
+/* ── 1フレーム ─────────────────────────── */
+function render(t){
+  const rw = cv.width, rh = cv.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, rw, rh);
+  const sx = shake > 0 ? rnd(-shake, shake) : 0;
+  const sy = shake > 0 ? rnd(-shake, shake) : 0;
+  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, sx * dpr * scale, sy * dpr * scale);
+
+  sky(t);
+  hillsDraw();
+  ctx.save();
+  ctx.translate(0, Y0);
+  for (const p of plats) platform(p);
+  for (const s of spikes) spikeDraw(s);
+  for (const f of berries) berryDraw(f, t);
+  for (const b of bees) if (b.alive) beeDraw(b, t);
+
+  for (const p of parts){
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x - camX, p.y, p.r, 0, 6.3); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  if (alive){
+    drawCreature(ctx, spec, P.x - camX, P.y, 46, t, {
+      air: !P.ground, run: P.run, squash: P.squash, guard: P.shell
+    });
+    if (flash > 0){
+      ctx.globalAlpha = flash * .6; ctx.strokeStyle = '#7BE0AD'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(P.x - camX, P.y - PH/2, 34 + (1-flash)*26, 0, 6.3); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  ctx.restore();
+
+  if (state === S.DEAD){
+    ctx.fillStyle = 'rgba(26,19,48,' + Math.min(.55, (performance.now()-deadAt)/1600) + ')';
+    ctx.fillRect(0, 0, VW, VIEWH);
+  }
+}
+
+/* ══════════════════════════════════════════
+   9. ループ
+   ══════════════════════════════════════════ */
+let last = 0, acc = 0;
+const STEP = 1 / 120;
+function loop(ts){
+  requestAnimationFrame(loop);
+  if (!last) last = ts;
+  let dt = (ts - last) / 1000;
+  last = ts;
+  if (dt > .25) dt = .25;               // タブ復帰時に飛ばさない
+  acc += dt;
+  let guard = 0;
+  while (acc >= STEP && guard++ < 40){ update(STEP); acc -= STEP; }
+  render(ts / 1000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) last = 0; });
+
+/* ══════════════════════════════════════════
+   10. 画面まわり
+   ══════════════════════════════════════════ */
+const titleSheet = document.getElementById('titleSheet');
+const overSheet  = document.getElementById('overSheet');
+const hud        = document.getElementById('hud');
+const hint       = document.getElementById('hint');
+const hudDist    = document.getElementById('hudDist');
+const hudBest    = document.getElementById('hudBest');
+const hudFruit   = document.getElementById('hudFruit');
+const bestVal    = document.getElementById('bestVal');
+const overWho    = document.getElementById('overWho');
+const resultDist = document.getElementById('resultDist');
+const overBest   = document.getElementById('overBest');
+const overFruit  = document.getElementById('overFruit');
+const overBonus  = document.getElementById('overBonus');
+const badge      = document.getElementById('badge');
+
+function syncBest(){
+  bestVal.textContent = save.d.best;
+  hudBest.textContent = save.d.best;
+}
+
+// 生き物セレクト（カードの中で小さく動く）
+const cards = [];
+function buildPickers(){
+  const wrap = document.getElementById('pickers');
+  Object.entries(CREATURES).forEach(([key, sp]) => {
+    const b = document.createElement('button');
+    b.className = 'pick'; b.type = 'button';
+    b.setAttribute('aria-pressed', String(key === who));
+    b.id = 'pick-' + key;
+    const cc = document.createElement('canvas');
+    cc.width = 140; cc.height = 140;
+    b.append(cc);
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = sp.name;
+    const sk = document.createElement('span'); sk.className = 'sk'; sk.textContent = sp.skill;
+    b.append(nm, sk);
+    b.addEventListener('click', () => {
+      who = key; spec = sp;
+      save.put({ who });
+      cards.forEach(c => c.el.setAttribute('aria-pressed', String(c.key === who)));
+      sfx.unlock(); sfx.jump();
+    });
+    wrap.append(b);
+    cards.push({ key, sp, el:b, ctx: cc.getContext('2d') });
+  });
+}
+buildPickers();
+
+function drawCards(t){
+  if (titleSheet.hidden) return;
+  cards.forEach((c, i) => {
+    const g = c.ctx;
+    g.setTransform(1,0,0,1,0,0);
+    g.clearRect(0, 0, 140, 140);
+    g.save();
+    g.translate(0, Math.sin(t * 2 + i) * 4);
+    drawCreature(g, c.sp, 72, 116, 76, t, { air:false, run: t * 5 + i, squash:1 });
+    g.restore();
+  });
+}
+(function cardLoop(){
+  requestAnimationFrame(cardLoop);
+  if (!titleSheet.hidden) drawCards(performance.now() / 1000);
+})();
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('retryBtn').addEventListener('click', startGame);
+document.getElementById('backBtn').addEventListener('click', () => {
+  state = S.TITLE; overSheet.hidden = true; titleSheet.hidden = false; syncBest();
+});
+const muteBtn = document.getElementById('mute');
+function paintMute(){
+  muteBtn.textContent = sfx.muted ? '🔇' : '♪';
+  muteBtn.style.color = sfx.muted ? 'rgba(255,244,218,.35)' : 'var(--mint)';
+}
+muteBtn.addEventListener('click', e => { e.stopPropagation(); sfx.unlock(); sfx.toggle(); paintMute(); });
+paintMute();
+
+/* 起動 */
+resize();
+reset();
+state = S.TITLE;
+syncBest();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

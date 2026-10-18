@@ -389,20 +389,20 @@ const CREATURES = {
     name:'はりねずみ', skill:'空中タップで ダッシュ',
     body:'#B394D6', shade:'#7E63A0', belly:'#F2E7FF', ear:'#B394D6',
     jump:-700, dbl:0, dash:true, speed:1.0, shell:false,
-    earType:'round', tail:'stub', spines:true, unlock:120
+    earType:'round', tail:'stub', spines:true, unlock:0
   },
   frog: {
     name:'かえる', skill:'かべを ける',
     body:'#8FD14F', shade:'#5FA32F', belly:'#ECFFD2', ear:'#8FD14F',
     jump:-700, dbl:0, wallKick:true, speed:1.0, shell:false,
-    earType:'none', tail:'none', eyesTop:true, unlock:300
+    earType:'none', tail:'none', eyesTop:true, unlock:0
   },
   cat: {
     name:'はちわれ', skill:'空中で ふわりと うく',
-    body:'#4A4358', shade:'#332E40', belly:'#FFF8F0', ear:'#FFB9C6',
+    body:'#36323F', shade:'#262330', belly:'#FFFDF8', ear:'#FFB9C6',
     jump:-720, dbl:0, hover:true, speed:1.0, shell:false,
-    earType:'cat', tail:'cat', faceMask:'#FFF8F0',
-    whiskers:true, socks:true, unlock:200
+    earType:'cat', tail:'cat', faceMask:'#FFFDF8',
+    whiskers:true, socks:true, bib:true, fluffy:true, sleepyEyes:true, unlock:0
   }
 };
 function unlocked(key){ return (CREATURES[key].unlock || 0) <= (save.d.fruits || 0); }
@@ -1129,16 +1129,30 @@ function drawCreature(c, sp, x, y, s, t, opt){
     c.beginPath(); c.ellipse(0, 7.5, 4.6, 8.5, 0, 0, 6.3); c.fill();
     if (sp.socks){
       c.fillStyle = sp.belly;
-      c.beginPath(); c.ellipse(0, 12.6, 4.4, 4.1, 0, 0, 6.3); c.fill();
+      c.beginPath(); c.ellipse(0, 12.4, 5.1, 4.8, 0, 0, 6.3); c.fill();
     }
     c.restore();
   });
 
   // からだ
+  if (sp.fluffy){
+    // ぬいぐるみの毛先。輪郭に沿って小さな丸を置いて、もふっとした縁をつくる
+    c.fillStyle = sp.body;
+    for (let i = 0; i < 16; i++){
+      const a = i / 16 * 6.283;
+      c.beginPath(); c.arc(Math.cos(a) * 20.5, -24 + Math.sin(a) * 16.5, 3.6, 0, 6.3); c.fill();
+    }
+  }
   c.fillStyle = sp.body;
   c.beginPath(); c.ellipse(0, -24, 21, 17, 0, 0, 6.3); c.fill();
   c.fillStyle = sp.belly;
-  c.beginPath(); c.ellipse(2, -19, 14, 10, 0, 0, 6.3); c.fill();
+  if (sp.bib){
+    // 胸からおなかまで続く、大きな白
+    c.beginPath(); c.ellipse(7, -20, 13.5, 11.5, 0, 0, 6.3); c.fill();
+    c.beginPath(); c.ellipse(3, -12, 10.5, 7, 0, 0, 6.3); c.fill();
+  } else {
+    c.beginPath(); c.ellipse(2, -19, 14, 10, 0, 0, 6.3); c.fill();
+  }
 
   // はりねずみの針
   if (sp.spines){
@@ -1193,6 +1207,13 @@ function drawCreature(c, sp, x, y, s, t, opt){
     c.beginPath(); c.arc(hx - 5, hy - 12, 6, 0, 6.3); c.fill();
     c.beginPath(); c.arc(hx + 7, hy - 11, 5.4, 0, 6.3); c.fill();
   }
+  if (sp.fluffy){
+    c.fillStyle = sp.body;
+    for (let i = 0; i < 12; i++){
+      const a = i / 12 * 6.283;
+      c.beginPath(); c.arc(hx + Math.cos(a) * 13.5, hy + Math.sin(a) * 13.5, 3.2, 0, 6.3); c.fill();
+    }
+  }
   c.fillStyle = sp.body;
   c.beginPath(); c.arc(hx, hy, 14, 0, 6.3); c.fill();
 
@@ -1202,13 +1223,13 @@ function drawCreature(c, sp, x, y, s, t, opt){
     c.beginPath(); c.arc(hx, hy, 14, 0, 6.3); c.clip();
     c.fillStyle = sp.faceMask;
     c.beginPath();
-    c.moveTo(hx - 17, hy + 17);
-    c.lineTo(hx - 17, hy - 1);
-    c.lineTo(hx + 2,  hy - 19);
-    c.lineTo(hx + 7,  hy - 4);
-    c.lineTo(hx + 12, hy - 19);
-    c.lineTo(hx + 17, hy - 17);
-    c.lineTo(hx + 17, hy + 17);
+    c.moveTo(hx - 18, hy + 18);
+    c.lineTo(hx - 18, hy + 7);
+    c.lineTo(hx - 1,  hy + 2);
+    c.lineTo(hx + 5,  hy - 12);   // おでこへ伸びる白い帯
+    c.lineTo(hx + 10, hy - 6);
+    c.lineTo(hx + 18, hy - 7);    // 鼻先から口もとは白いまま
+    c.lineTo(hx + 18, hy + 18);
     c.closePath(); c.fill();
     c.restore();
   }
@@ -1227,6 +1248,10 @@ function drawCreature(c, sp, x, y, s, t, opt){
     c.beginPath(); c.arc(hx + 11, hy - 14, 2, 0, 6.3); c.fill();
     c.strokeStyle = sp.shade; c.lineWidth = 2; c.lineCap = 'round';
     c.beginPath(); c.moveTo(hx + 2, hy + 4); c.lineTo(hx + 12, hy + 2); c.stroke();
+  } else if (sp.sleepyEyes){
+    // 目を閉じた、おだやかな顔
+    c.strokeStyle = '#241A3D'; c.lineWidth = 2.1; c.lineCap = 'round';
+    c.beginPath(); c.arc(hx + 6, hy - 2, 4.4, Math.PI + .3, 6.283 - .3); c.stroke();
   } else {
     c.fillStyle = '#FFFFFF';
     c.beginPath(); c.ellipse(hx + 5, hy - 2, 5.2, 5.8, 0, 0, 6.3); c.fill();

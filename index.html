@@ -115,7 +115,10 @@ h1{
 .lede{margin:0; font-size:13px; line-height:1.75; color:var(--dim); max-width:30em}
 
 /* ── 生き物セレクト ─────────────────────── */
-.pickers{display:flex; gap:10px; width:100%; max-width:400px}
+.pickers{
+  display:grid; grid-template-columns:repeat(3,1fr); gap:8px;
+  width:100%; max-width:400px;
+}
 .pick{
   flex:1 1 0; min-width:0;
   display:flex; flex-direction:column; align-items:center; gap:5px;
@@ -133,10 +136,35 @@ h1{
   transform:translateY(-3px);
 }
 .pick:focus-visible{outline:3px solid var(--gold); outline-offset:2px}
-.pick canvas{width:70px; height:70px; display:block}
-.pick .nm{font-weight:700; font-size:14px}
-.pick .sk{font-size:10px; line-height:1.4; color:var(--mint); min-height:2.8em; display:flex; align-items:center}
+.pick canvas{width:58px; height:58px; display:block}
+.pick .nm{font-weight:700; font-size:13px}
+.pick .sk{font-size:9px; line-height:1.4; color:var(--mint); min-height:3.2em; display:flex; align-items:center}
+.pick .pb{
+  font-family:"M PLUS 1 Code",monospace; font-variant-numeric:tabular-nums;
+  font-size:10px; color:var(--gold); font-weight:700;
+}
+.pick .pb.none{color:var(--dim)}
+.pick[disabled]{opacity:.5; cursor:not-allowed}
+.pick[disabled] .sk{color:var(--dim)}
+.pick .lock{font-size:9px; line-height:1.4; color:var(--gold); font-weight:700}
 .pick[aria-pressed="false"] .sk{color:var(--dim)}
+
+/* ── 走る場所の切り替え ─────────────────── */
+.modes{display:flex; gap:6px; background:rgba(26,19,48,.5); border:1px solid var(--line); border-radius:999px; padding:4px}
+.modes button{
+  flex:1; border:0; background:transparent; color:var(--dim);
+  font:inherit; font-weight:700; font-size:12px; padding:7px 16px;
+  border-radius:999px; cursor:pointer; white-space:nowrap;
+}
+.modes button[aria-pressed="true"]{background:var(--mint); color:#1A1330}
+.modes button:focus-visible{outline:2px solid var(--gold); outline-offset:2px}
+
+/* ── 累計 ───────────────────────────────── */
+.totals{display:flex; gap:18px; font-size:11px; color:var(--dim)}
+.totals b{
+  font-family:"M PLUS 1 Code",monospace; font-variant-numeric:tabular-nums;
+  color:var(--cream); font-size:14px; margin-left:4px;
+}
 
 /* ── ボタン ─────────────────────────────── */
 .btn{
@@ -177,8 +205,9 @@ h1{
 .stats{
   display:flex; gap:0; border:1px solid var(--line); border-radius:14px; overflow:hidden;
 }
+.stats{flex-wrap:wrap}
 .stats div{
-  padding:9px 18px; min-width:88px;
+  padding:9px 16px; min-width:74px;
   border-right:1px solid var(--line);
 }
 .stats div:last-child{border-right:0}
@@ -197,6 +226,36 @@ h1{
 }
 @keyframes pop{from{transform:rotate(-2.5deg) scale(.4); opacity:0} to{transform:rotate(-2.5deg) scale(1); opacity:1}}
 #badge[hidden]{display:none!important}
+#overLine{margin:0; font-size:12px; color:var(--dim)}
+#overLine b{font-family:"M PLUS 1 Code",monospace; color:var(--cream); font-weight:700}
+#unlockNote{
+  font-size:12px; font-weight:700; color:#1A1330; background:var(--mint);
+  padding:7px 18px; border-radius:999px;
+}
+#unlockNote[hidden]{display:none!important}
+
+/* ── 追走表示（自己ベストまであと何m） ─────── */
+#chase{
+  position:absolute; left:0; right:0; top:calc(84px + env(safe-area-inset-top));
+  text-align:center; pointer-events:none;
+  font-size:12px; font-weight:700; color:var(--gold);
+  text-shadow:0 2px 10px rgba(26,19,48,.95);
+  opacity:0; transition:opacity .25s ease;
+}
+#chase.on{opacity:1}
+#chase.hot{color:var(--mint); font-size:14px}
+
+/* ── コンボ ─────────────────────────────── */
+#comboBox{
+  position:absolute; left:0; right:0; top:calc(112px + env(safe-area-inset-top));
+  text-align:center; pointer-events:none; opacity:0; transition:opacity .2s ease;
+}
+#comboBox.on{opacity:1}
+#comboBox .x{
+  font-family:"Mochiy Pop One",sans-serif; font-size:22px; color:var(--gold);
+  text-shadow:0 3px 0 #9A6B00, 0 6px 14px rgba(26,19,48,.8);
+}
+#comboBox .c{display:block; font-size:10px; font-weight:700; color:var(--cream); letter-spacing:.1em}
 
 /* ── ミュート ───────────────────────────── */
 #mute{
@@ -230,7 +289,7 @@ h1{
   <canvas id="game"></canvas>
 
   <div id="hud">
-    <div class="gauge"><span class="lbl">きょり</span><span class="val" id="hudDist">0<small>m</small></span></div>
+    <div class="gauge"><span class="lbl">スコア</span><span class="val" id="hudDist">0<small>m</small></span></div>
     <div class="gauge" id="hudRight">
       <span class="lbl">さいこう / み</span>
       <span class="val"><span id="hudBest">0</span><small>m</small></span>
@@ -238,14 +297,24 @@ h1{
     </div>
   </div>
 
+  <div id="chase"></div>
+  <div id="comboBox"><span class="x" id="comboX">×2</span><span class="c" id="comboC">2 れんぞく</span></div>
   <div id="hint"></div>
 
   <!-- タイトル -->
   <section class="sheet" id="titleSheet">
     <p class="eyebrow">CREATURE RUN</p>
     <h1>いきもの走</h1>
-    <div class="record"><span class="k">さいこう記録</span><span class="v" id="bestVal">0</span><span class="u">m</span></div>
+    <div class="record"><span class="k" id="bestLbl">さいこう記録</span><span class="v" id="bestVal">0</span><span class="u">m</span></div>
+    <div class="modes" id="modes">
+      <button type="button" id="modeFree"  aria-pressed="true">いつもの草原</button>
+      <button type="button" id="modeDaily" aria-pressed="false">きょうのコース</button>
+    </div>
     <div class="pickers" id="pickers"></div>
+    <div class="totals">
+      <span>プレイ<b id="totPlays">0</b></span>
+      <span>あつめた実<b id="totFruits">0</b></span>
+    </div>
     <button class="btn" id="startBtn">はしる</button>
     <p class="lede">タップでジャンプ。長おしでふんわり高く跳ぶ。<br>穴に落ちる／トゲとハチに当たるとおしまい。</p>
   </section>
@@ -253,12 +322,14 @@ h1{
   <!-- リザルト -->
   <section class="sheet" id="overSheet" hidden>
     <span id="badge" hidden>さいこう記録こうしん！</span>
+    <span id="unlockNote" hidden></span>
     <p class="eyebrow" id="overWho">うさぎ</p>
     <p id="resultDist">0<small>m</small></p>
+    <p id="overLine">きょり <b id="overDist">0</b> ＋ ボーナス <b id="overBonus">0</b></p>
     <div class="stats">
       <div><span class="k">さいこう</span><span class="v" id="overBest">0</span></div>
       <div><span class="k">み</span><span class="v" id="overFruit">0</span></div>
-      <div><span class="k">ボーナス</span><span class="v" id="overBonus">0</span></div>
+      <div><span class="k">さいだいコンボ</span><span class="v" id="overCombo">0</span></div>
     </div>
     <button class="btn" id="retryBtn">もういちど</button>
     <button class="btn ghost" id="backBtn">いきものを えらぶ</button>
@@ -277,7 +348,10 @@ h1{
    ══════════════════════════════════════════ */
 const SAVE_KEY = 'ikimono-so:v1';
 const save = (() => {
-  const def = { best:0, bestWho:'', plays:0, fruits:0, who:'rabbit', muted:false };
+  const def = {
+    best:0, bestWho:'', plays:0, fruits:0, who:'rabbit', muted:false,
+    bests:{}, dailyDate:'', dailyBest:0, mode:'free'
+  };
   let d = { ...def };
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -299,19 +373,32 @@ const CREATURES = {
   rabbit: {
     name:'うさぎ', skill:'ジャンプが 高い',
     body:'#FFF4DA', shade:'#E8D5B0', belly:'#FFFFFF', ear:'#FFB9C6',
-    jump:-760, dbl:0, speed:1.0, shell:false, earType:'long', tail:'puff'
+    jump:-760, dbl:0, speed:1.0, shell:false, earType:'long', tail:'puff', unlock:0
   },
   squirrel: {
-    name:'りす', skill:'空中で もう一度 跳べる',
+    name:'りす', skill:'空中で もう一度 跳ぶ',
     body:'#F0904A', shade:'#CE6F33', belly:'#FFE2C0', ear:'#F0904A',
-    jump:-690, dbl:-620, speed:1.0, shell:false, earType:'round', tail:'bushy'
+    jump:-690, dbl:-620, speed:1.0, shell:false, earType:'round', tail:'bushy', unlock:0
   },
   turtle: {
-    name:'かめ', skill:'こうらで 一度だけ 耐える',
+    name:'かめ', skill:'こうらで 一度 耐える',
     body:'#7BE0AD', shade:'#4FB086', belly:'#D8F7E6', ear:'#7BE0AD',
-    jump:-670, dbl:0, speed:0.9, shell:true, earType:'none', tail:'stub'
+    jump:-670, dbl:0, speed:0.9, shell:true, earType:'none', tail:'stub', unlock:0
+  },
+  hedgehog: {
+    name:'はりねずみ', skill:'空中タップで ダッシュ',
+    body:'#B394D6', shade:'#7E63A0', belly:'#F2E7FF', ear:'#B394D6',
+    jump:-700, dbl:0, dash:true, speed:1.0, shell:false,
+    earType:'round', tail:'stub', spines:true, unlock:120
+  },
+  frog: {
+    name:'かえる', skill:'かべを ける',
+    body:'#8FD14F', shade:'#5FA32F', belly:'#ECFFD2', ear:'#8FD14F',
+    jump:-700, dbl:0, wallKick:true, speed:1.0, shell:false,
+    earType:'none', tail:'none', eyesTop:true, unlock:300
   }
 };
+function unlocked(key){ return (CREATURES[key].unlock || 0) <= (save.d.fruits || 0); }
 
 /* ══════════════════════════════════════════
    2. キャンバス / 座標系
@@ -390,27 +477,50 @@ const PW = 40, PH = 46;
 let who = CREATURES[save.d.who] ? save.d.who : 'rabbit';
 let spec = CREATURES[who];
 
-const P = { x:0, y:0, vy:0, ground:false, coyote:0, jumps:0, holding:false, hold:0, run:0, shell:false, squash:1 };
+const P = {
+  x:0, y:0, vy:0, ground:false, coyote:0, jumps:0, holding:false, hold:0,
+  run:0, shell:false, squash:1, dash:0, kicked:false, kickCool:0
+};
 let camX = 0, startX = 0, speed = 300, meters = 0, fruits = 0, alive = true;
+let combo = 0, comboT = 0, bonus = 0, maxCombo = 0;
+let mode = save.d.mode === 'daily' ? 'daily' : 'free';
+let bestTarget = 0, beatFlag = false, chaseTxt = '', comboTxt = '';
 let plats = [], spikes = [], bees = [], berries = [], parts = [];
 let nextX = 0, shake = 0, deadAt = 0, flash = 0;
 let hills = [], stars = [];
 
 const rnd = (a,b) => a + Math.random() * (b - a);
-const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+// 地形用の乱数。きょうのコースでは日付をシードにして全員同じ地形になる
+let seedState = 1, useSeed = false;
+function srnd(){
+  seedState = seedState + 0x6D2B79F5 | 0;
+  let t = Math.imul(seedState ^ seedState >>> 15, 1 | seedState);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+  return ((t ^ t >>> 14) >>> 0) / 4294967296;
+}
+const R  = () => useSeed ? srnd() : Math.random();
+const rr = (a, b) => a + R() * (b - a);
+function todayKey(){
+  const n = new Date();
+  return n.getFullYear() * 10000 + (n.getMonth() + 1) * 100 + n.getDate();
+}
+function comboMult(){ return Math.min(4, 1 + Math.floor(combo / 5)); }
 
 /* ── 地形の生成 ────────────────────────── */
-function difficulty(){ return Math.min(1, meters / 900); }
+// 900m までが基本の立ち上がり。そこから先も 2400m までゆるく上がり続ける
+function difficulty(){  return Math.min(1, meters / 900); }
+function difficulty2(){ return Math.max(0, Math.min(1, (meters - 900) / 1500)); }
 
 function addPlatform(x, w, y){
   plats.push({ x, w, y });
-  const d = difficulty();
+  const d = difficulty(), d2 = difficulty2();
 
   // トゲ：足場のはしを避けて置く
   const room = w - 150;
-  if (room > 0 && Math.random() < .18 + d * .5){
-    const n = Math.random() < d * .5 ? 2 : 1;
-    const sx = x + 80 + Math.random() * room;
+  if (room > 0 && R() < .18 + d * .5 + d2 * .16){
+    const n = R() < d * .5 + d2 * .25 ? 2 : 1;
+    const sx = x + 80 + R() * room;
     for (let i = 0; i < n; i++){
       const px = sx + i * 30;
       if (px < x + w - 60) spikes.push({ x:px, y, w:26, h:30 });
@@ -418,21 +528,21 @@ function addPlatform(x, w, y){
   }
 
   // ハチ：足場の上を漂う空中の敵
-  if (w > 240 && Math.random() < d * .42){
+  if (w > 240 && R() < d * .42 + d2 * .22){
     const mine = spikes.filter(s => s.x >= x && s.x <= x + w);
     let bx = 0;
     for (let tries = 0; tries < 7; tries++){
-      bx = x + w * rnd(.28, .72);
+      bx = x + w * rr(.28, .72);
       if (mine.every(s => Math.abs(s.x - bx) > 150)) break;
       bx = NaN;
     }
-    if (!Number.isNaN(bx)) bees.push({ x:bx, y: y - rnd(112,165), amp: rnd(8,20), ph: Math.random()*6.28, alive:true });
+    if (!Number.isNaN(bx)) bees.push({ x:bx, y: y - rr(112,165), amp: rr(8,20), ph: R()*6.28, alive:true });
   }
 
   // 実：ふわりと弧を描いて並ぶ
-  if (Math.random() < .75){
-    const n = Math.floor(rnd(3, 6));
-    const bx = x + rnd(40, Math.max(50, w - n*34 - 40));
+  if (R() < .75){
+    const n = Math.floor(rr(3, 6));
+    const bx = x + rr(40, Math.max(50, w - n*34 - 40));
     for (let i = 0; i < n; i++){
       const t = i / Math.max(1, n - 1);
       berries.push({ x: bx + i*34, y: y - 64 - Math.sin(t * Math.PI) * 58, got:false });
@@ -442,14 +552,14 @@ function addPlatform(x, w, y){
 
 function generate(){
   while (nextX < camX + VW + 600){
-    const d = difficulty();
+    const d = difficulty(), d2 = difficulty2();
     const prev = plats[plats.length - 1];
-    const gap = plats.length === 0 ? 0 : rnd(70 + speed*.10, speed * (.30 + d*.18));
-    let y = prev ? prev.y + rnd(-1, 1) * (40 + d*70) : VH * .72;
+    const gap = plats.length === 0 ? 0 : rr(70 + speed*.10, speed * (.30 + d*.18 + d2*.06));
+    let y = prev ? prev.y + rr(-1, 1) * (40 + d*70 + d2*25) : VH * .72;
     y = Math.max(VH * .46, Math.min(VH * .86, y));
     // 段差は必ず一度のジャンプで登れる高さに収める
     if (prev && prev.y - y > 110) y = prev.y - 110;
-    const w = rnd(190, 420 - d * 110);
+    const w = rr(180, Math.max(235, 420 - d * 110 - d2 * 70));
     addPlatform(nextX + gap, w, Math.round(y));
     nextX += gap + w;
   }
@@ -479,10 +589,21 @@ makeScenery();
 /* ══════════════════════════════════════════
    5. 開始 / 終了
    ══════════════════════════════════════════ */
+function dailyBestNow(){
+  return save.d.dailyDate === String(todayKey()) ? save.d.dailyBest : 0;
+}
+
 function reset(){
   spec = CREATURES[who];
+  // きょうのコースは日付をシードに固定するので、誰が走っても同じ地形になる
+  useSeed = (mode === 'daily');
+  if (useSeed) seedState = Math.imul(todayKey(), 2654435761) | 0;
   plats = []; spikes = []; bees = []; berries = []; parts = [];
   camX = 0; nextX = 0; meters = 0; fruits = 0; alive = true; shake = 0; flash = 0;
+  combo = 0; comboT = 0; bonus = 0; maxCombo = 0;
+  bestTarget = mode === 'daily' ? dailyBestNow() : save.d.best;
+  beatFlag = false; chaseTxt = ''; comboTxt = '';
+  chase.className = ''; comboBox.className = '';
   speed = 300 * spec.speed;
   // 出だしは安全な長い足場
   addPlatform(0, 900, Math.round(VH * .72));
@@ -493,6 +614,7 @@ function reset(){
   P.y = VH * .72; P.vy = 0; P.ground = true; P.coyote = 0;
   P.jumps = 0; P.holding = false; P.hold = 0; P.run = 0; P.squash = 1;
   P.shell = spec.shell;
+  P.dash = 0; P.kicked = false; P.kickCool = 0;
   camX = P.x - VW * .28;
   generate();
 }
@@ -504,7 +626,9 @@ function startGame(){
   state = S.PLAY;
   titleSheet.hidden = true; overSheet.hidden = true;
   hud.classList.add('on');
-  hint.textContent = 'タップで ジャンプ';
+  hint.textContent = spec.dash  ? 'タップで ジャンプ / 空中で もう一度 タップ＝ダッシュ'
+                   : spec.dbl   ? 'タップで ジャンプ / 空中で もう一度 タップ＝2段ジャンプ'
+                   : 'タップで ジャンプ';
   hint.classList.add('on');
   setTimeout(() => hint.classList.remove('on'), 2200);
 }
@@ -519,29 +643,51 @@ function die(){
   sfx.dead();
   hud.classList.remove('on');
   hint.classList.remove('on');
+  chase.className = ''; comboBox.className = '';
+  chaseTxt = ''; comboTxt = '';
 
   const dist = Math.floor(meters);
-  const bonus = fruits * 8;
   const total = dist + bonus;
-  const isRecord = total > save.d.best;
-  save.put({
+  const isRecord = total > bestTarget;
+
+  // 走る前は解放されていなかった生き物を拾い出す
+  const before = save.d.fruits || 0;
+  const after = before + fruits;
+  const freed = Object.entries(CREATURES)
+    .filter(([, sp]) => sp.unlock > before && sp.unlock <= after)
+    .map(([, sp]) => sp.name);
+
+  const bests = { ...(save.d.bests || {}) };
+  if (total > (bests[who] || 0)) bests[who] = total;
+
+  const patch = {
     best: Math.max(save.d.best, total),
-    bestWho: isRecord ? who : save.d.bestWho,
+    bestWho: total > save.d.best ? who : save.d.bestWho,
     plays: save.d.plays + 1,
-    fruits: save.d.fruits + fruits,
-    who
-  });
+    fruits: after,
+    bests, who, mode
+  };
+  if (mode === 'daily'){
+    const k = String(todayKey());
+    if (save.d.dailyDate !== k){ patch.dailyDate = k; patch.dailyBest = total; }
+    else if (total > save.d.dailyBest) patch.dailyBest = total;
+  }
+  save.put(patch);
 
   setTimeout(() => {
-    overWho.textContent = spec.name + ' の きろく';
+    overWho.textContent = spec.name + (mode === 'daily' ? ' / きょうのコース' : ' の きろく');
     resultDist.innerHTML = total + '<small>m</small>';
-    overBest.textContent = save.d.best;
-    overFruit.textContent = fruits;
+    overDist.textContent = dist;
     overBonus.textContent = '+' + bonus;
+    overBest.textContent = mode === 'daily' ? dailyBestNow() : save.d.best;
+    overFruit.textContent = fruits;
+    overCombo.textContent = maxCombo;
     badge.hidden = !isRecord;
+    unlockNote.hidden = freed.length === 0;
+    if (freed.length) unlockNote.textContent = freed.join('と') + ' が なかまに なった！';
     overSheet.hidden = false;
-    if (isRecord) sfx.record();
-    syncBest();
+    if (isRecord || freed.length) sfx.record();
+    refreshTitle();
   }, 900);
 }
 
@@ -571,6 +717,10 @@ function jump(){
   } else if (spec.dbl && P.jumps === 1){
     P.vy = spec.dbl; P.jumps = 2; P.holding = true; P.hold = 0; P.squash = .82;
     burst(P.x, P.y - PH*.4, '#FFF4DA', 7); sfx.dbl();
+  } else if (spec.dash && P.jumps === 1){
+    // はりねずみ：まるまって前に突っ込む。落下を止めつつ横に伸びる
+    P.jumps = 2; P.dash = .26; P.vy = Math.min(P.vy, -90); P.squash = .9;
+    burst(P.x - 14, P.y - PH*.45, spec.body, 10); sfx.dbl();
   }
 }
 const frame = document.getElementById('frame');
@@ -600,9 +750,18 @@ function update(dt){
     return;
   }
 
-  const d = difficulty();
-  speed = (300 + d * 260) * spec.speed;
-  P.x += speed * dt;
+  const d = difficulty(), d2 = difficulty2();
+  speed = (300 + d * 260 + d2 * 110) * spec.speed;
+  // ダッシュ中だけ横に伸びる（はりねずみ）
+  if (P.dash > 0){
+    P.dash = Math.max(0, P.dash - dt);
+    if (Math.random() < .55){
+      parts.push({ x:P.x - 18, y:P.y - PH*.5 + rnd(-10,10), vx:rnd(-420,-200), vy:rnd(-40,40),
+                   r:rnd(1.8,3.6), life:rnd(.16,.3), max:.3, color:spec.body, g:0 });
+    }
+  }
+  if (P.kickCool > 0) P.kickCool = Math.max(0, P.kickCool - dt);
+  P.x += speed * (P.dash > 0 ? 1.9 : 1) * dt;
   camX = P.x - VW * .28;
   meters = (P.x - startX) / 12;
   P.run += dt * speed / 34;
@@ -625,6 +784,7 @@ function update(dt){
     if (P.x + PW/2 <= p.x || P.x - PW/2 >= p.x + p.w) continue;
     if (P.vy >= 0 && prevFeet <= p.y + 1 && P.y >= p.y){
       P.y = p.y; P.vy = 0; P.ground = true; P.jumps = 0; P.hold = HOLD_MAX;
+      P.kicked = false; P.dash = 0;
       if (!wasGround){ P.squash = 1.22; dust(P.x - 12, P.y); sfx.land(); }
       break;
     }
@@ -634,9 +794,20 @@ function update(dt){
   P.squash += (1 - P.squash) * Math.min(1, dt * 14);
 
   // 壁に激突（段差の側面に突っ込んだ）
-  for (const p of plats){
-    if (P.x + PW/2 > p.x + 2 && P.x - PW/2 < p.x + p.w - 2 && P.y > p.y + 6 && P.y - PH < p.y + 30){
-      hit(); break;
+  if (P.kickCool <= 0){
+    for (const p of plats){
+      if (P.x + PW/2 > p.x + 2 && P.x - PW/2 < p.x + p.w - 2 && P.y > p.y + 6 && P.y - PH < p.y + 30){
+        if (spec.wallKick && !P.kicked){
+          // かえる：かべを蹴って登り直す。一度の滞空で一回だけ
+          P.kicked = true; P.kickCool = .3; P.dash = 0;
+          P.x = p.x - PW/2 - 3; P.vy = -780;
+          P.holding = true; P.hold = 0; P.squash = .8;
+          burst(P.x + 16, P.y - PH*.5, spec.body, 12); sfx.dbl();
+        } else {
+          hit();
+        }
+        break;
+      }
     }
   }
 
@@ -656,12 +827,18 @@ function update(dt){
     if ((b.x-cx2)**2 + (by-cy2)**2 < 19*19){ b.alive = false; hit(); break; }
   }
 
-  // 実
+  // 実：続けて拾うほど倍率が上がる
+  if (comboT > 0){
+    comboT -= dt;
+    if (comboT <= 0) combo = 0;
+  }
   for (const f of berries){
     if (f.got) continue;
     if (Math.abs(f.x - P.x) < 30 && Math.abs(f.y - (P.y - PH/2)) < 36){
-      f.got = true; fruits++;
-      burst(f.x, f.y, '#FFD447', 8); sfx.fruit();
+      f.got = true; fruits++; combo++; comboT = 2.6;
+      if (combo > maxCombo) maxCombo = combo;
+      bonus += 8 * comboMult();
+      burst(f.x, f.y, '#FFD447', 6 + comboMult() * 3); sfx.fruit();
     }
   }
 
@@ -672,8 +849,38 @@ function update(dt){
   if (shake > 0) shake = Math.max(0, shake - dt * 40);
   if (flash > 0) flash = Math.max(0, flash - dt * 3);
 
-  hudDist.innerHTML = Math.floor(meters) + '<small>m</small>';
-  hudFruit.textContent = fruits;
+  // 表示（文字が変わったときだけ書き換える）
+  const total = Math.floor(meters) + bonus;
+  const dTxt = total + '<small>m</small>';
+  if (hudDist.innerHTML !== dTxt) hudDist.innerHTML = dTxt;
+  if (hudFruit.textContent !== String(fruits)) hudFruit.textContent = fruits;
+
+  const mult = comboMult();
+  const cTxt = combo >= 2 ? combo + '|' + mult : '';
+  if (cTxt !== comboTxt){
+    comboTxt = cTxt;
+    if (cTxt){
+      comboX.textContent = mult > 1 ? '×' + mult : String(combo);
+      comboC.textContent = mult > 1 ? combo + ' れんぞく' : 'れんぞく';
+      comboBox.className = 'on';
+    } else {
+      comboBox.className = '';
+    }
+  }
+
+  // 自己ベストを追っているとき、あと何mかを出す
+  let nTxt = '';
+  if (bestTarget > 0){
+    const left = bestTarget - total;
+    if (left > 0 && left <= 150) nTxt = 'さいこう記録まで あと ' + left + 'm';
+    else if (left <= 0) nTxt = 'さいこう記録 こうしん中！';
+  }
+  if (nTxt !== chaseTxt){
+    chaseTxt = nTxt;
+    chase.textContent = nTxt;
+    chase.className = nTxt ? (nTxt.indexOf('こうしん') >= 0 ? 'on hot' : 'on') : '';
+    if (nTxt.indexOf('こうしん') >= 0 && !beatFlag){ beatFlag = true; sfx.record(); }
+  }
 }
 
 function hit(){
@@ -701,42 +908,74 @@ function stepParts(dt){
    ══════════════════════════════════════════ */
 function groundLine(){ return Y0 + VH * .72; }
 
+/* 走った距離で時間帯が移る。0m 夕暮れ → 700m 夜 → 1600m 夜明け → 2600m 昼 */
+const SKIES = [
+  { m:0,    stops:['#241A4A','#4B2E6E','#B4527A','#FF8C6B','#FFC08A'],
+    h1:[91,58,126,.55],  h2:[46,31,94,.85],  orb:'#FFD98E', glow:[255,196,110,.16], star:1,   base:'#1E1540' },
+  { m:700,  stops:['#070B22','#0E1538','#1A2350','#2A3468','#3E4680'],
+    h1:[40,52,110,.55],  h2:[18,24,60,.9],   orb:'#E6EDFF', glow:[200,215,255,.12], star:1.6, base:'#070B22' },
+  { m:1600, stops:['#17204F','#3B3270','#8E5680','#F0896E','#FFC79E'],
+    h1:[80,62,122,.55],  h2:[34,30,78,.85],  orb:'#FFE2A8', glow:[255,200,150,.16], star:.5,  base:'#17204F' },
+  { m:2600, stops:['#2A6CC2','#4F92D8','#8FC4EC','#C6E4F5','#EAF5FC'],
+    h1:[96,150,200,.5],  h2:[48,96,150,.8],  orb:'#FFF6D0', glow:[255,245,200,.22], star:0,   base:'#2A6CC2' }
+];
+const hx2 = h => [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)];
+const mixHex = (a,b,t) => {
+  const A = hx2(a), B = hx2(b);
+  return '#' + [0,1,2].map(i => Math.round(A[i] + (B[i]-A[i])*t).toString(16).padStart(2,'0')).join('');
+};
+const mixRgba = (a,b,t) =>
+  'rgba(' + [0,1,2].map(i => Math.round(a[i] + (b[i]-a[i])*t)).join(',') + ',' + (a[3] + (b[3]-a[3])*t) + ')';
+
+let SKY = null;
+function skyNow(){
+  let i = 0;
+  while (i < SKIES.length - 1 && meters >= SKIES[i+1].m) i++;
+  const a = SKIES[i], b = SKIES[Math.min(i+1, SKIES.length-1)];
+  const t = b === a ? 0 : Math.max(0, Math.min(1, (meters - a.m) / (b.m - a.m)));
+  return {
+    stops: a.stops.map((c,k) => mixHex(c, b.stops[k], t)),
+    h1: mixRgba(a.h1, b.h1, t), h2: mixRgba(a.h2, b.h2, t),
+    orb: mixHex(a.orb, b.orb, t), glow: mixRgba(a.glow, b.glow, t),
+    star: a.star + (b.star - a.star) * t,
+    base: mixHex(a.base, b.base, t)
+  };
+}
+
 function sky(t){
   const gl = groundLine();
-  ctx.fillStyle = '#1E1540';
+  ctx.fillStyle = SKY.base;
   ctx.fillRect(0, 0, VW, VIEWH);
   const top = Math.max(-40, gl - 660);
   const g = ctx.createLinearGradient(0, top, 0, gl + 70);
-  g.addColorStop(0,   '#241A4A');
-  g.addColorStop(.34, '#4B2E6E');
-  g.addColorStop(.64, '#B4527A');
-  g.addColorStop(.84, '#FF8C6B');
-  g.addColorStop(1,   '#FFC08A');
+  [0, .34, .64, .84, 1].forEach((pos, i) => g.addColorStop(pos, SKY.stops[i]));
   ctx.fillStyle = g; ctx.fillRect(0, top, VW, VIEWH - top);
 
   // 星
-  const band = Math.max(60, gl - 190);
-  for (const s of stars){
-    const sx = (s.x - camX * .05) % (VW + 200);
-    const x = sx < -100 ? sx + VW + 200 : sx;
-    const y = s.ny * band;
-    const a = (.34 + Math.sin(t*1.6 + s.tw) * .28) * (1 - s.ny);
-    if (a <= 0) continue;
-    ctx.globalAlpha = a; ctx.fillStyle = '#FFF4DA';
-    ctx.beginPath(); ctx.arc(x, y, s.r, 0, 6.3); ctx.fill();
+  if (SKY.star > .02){
+    const band = Math.max(60, gl - 190);
+    for (const s of stars){
+      const sx = (s.x - camX * .05) % (VW + 200);
+      const x = sx < -100 ? sx + VW + 200 : sx;
+      const y = s.ny * band;
+      const a = (.34 + Math.sin(t*1.6 + s.tw) * .28) * (1 - s.ny) * SKY.star;
+      if (a <= 0) continue;
+      ctx.globalAlpha = Math.min(1, a); ctx.fillStyle = '#FFF4DA';
+      ctx.beginPath(); ctx.arc(x, y, s.r, 0, 6.3); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
-  ctx.globalAlpha = 1;
 
-  // 夕陽
+  // 陽（夜は月になる）
   const sunY = gl - 118;
-  ctx.fillStyle = 'rgba(255,196,110,.16)';
+  ctx.fillStyle = SKY.glow;
   ctx.beginPath(); ctx.arc(VW*.76, sunY, 96, 0, 6.3); ctx.fill();
-  ctx.fillStyle = '#FFD98E';
+  ctx.fillStyle = SKY.orb;
   ctx.beginPath(); ctx.arc(VW*.76, sunY, 50, 0, 6.3); ctx.fill();
 }
 
 function hillsDraw(){
-  const colors = ['rgba(91,58,126,.55)', 'rgba(46,31,94,.85)'];
+  const colors = [SKY.h1, SKY.h2];
   const gl = groundLine();
   hills.forEach((h, i) => {
     const base = gl + (i === 0 ? 10 : 54);
@@ -850,7 +1089,7 @@ function drawCreature(c, sp, x, y, s, t, opt){
   } else if (sp.tail === 'puff'){
     c.fillStyle = '#FFFFFF';
     c.beginPath(); c.arc(-20, -22, 8.5, 0, 6.3); c.fill();
-  } else {
+  } else if (sp.tail !== 'none'){
     c.fillStyle = sp.shade;
     c.beginPath(); c.ellipse(-20, -18, 7, 5, .4, 0, 6.3); c.fill();
   }
@@ -870,6 +1109,20 @@ function drawCreature(c, sp, x, y, s, t, opt){
   c.beginPath(); c.ellipse(0, -24, 21, 17, 0, 0, 6.3); c.fill();
   c.fillStyle = sp.belly;
   c.beginPath(); c.ellipse(2, -19, 14, 10, 0, 0, 6.3); c.fill();
+
+  // はりねずみの針
+  if (sp.spines){
+    c.fillStyle = sp.shade;
+    for (let i = 0; i < 8; i++){
+      const a = -3.0 + i * .30;
+      const bx = Math.cos(a) * 19, by = -24 + Math.sin(a) * 15;
+      c.beginPath();
+      c.moveTo(bx - Math.sin(a)*4, by + Math.cos(a)*4);
+      c.lineTo(bx + Math.cos(a)*12, by + Math.sin(a)*12);
+      c.lineTo(bx + Math.sin(a)*4, by - Math.cos(a)*4);
+      c.closePath(); c.fill();
+    }
+  }
 
   // こうら
   if (sp.shell){
@@ -900,12 +1153,27 @@ function drawCreature(c, sp, x, y, s, t, opt){
   c.beginPath(); c.arc(hx, hy, 14, 0, 6.3); c.fill();
 
   // 顔
-  c.fillStyle = '#FFFFFF';
-  c.beginPath(); c.ellipse(hx + 5, hy - 2, 5.2, 5.8, 0, 0, 6.3); c.fill();
-  c.fillStyle = '#241A3D';
-  c.beginPath(); c.arc(hx + 6.6, hy - 2, 2.9, 0, 6.3); c.fill();
-  c.fillStyle = '#FFFFFF';
-  c.beginPath(); c.arc(hx + 7.6, hy - 3.4, 1.1, 0, 6.3); c.fill();
+  if (sp.eyesTop){
+    // かえる：頭の上にとび出た目
+    c.fillStyle = sp.body;
+    c.beginPath(); c.arc(hx - 2, hy - 12, 7, 0, 6.3); c.fill();
+    c.beginPath(); c.arc(hx + 10, hy - 13, 6.4, 0, 6.3); c.fill();
+    c.fillStyle = '#FFFFFF';
+    c.beginPath(); c.arc(hx - 2, hy - 13, 4, 0, 6.3); c.fill();
+    c.beginPath(); c.arc(hx + 10, hy - 14, 3.6, 0, 6.3); c.fill();
+    c.fillStyle = '#241A3D';
+    c.beginPath(); c.arc(hx - .8, hy - 13, 2.2, 0, 6.3); c.fill();
+    c.beginPath(); c.arc(hx + 11, hy - 14, 2, 0, 6.3); c.fill();
+    c.strokeStyle = sp.shade; c.lineWidth = 2; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(hx + 2, hy + 4); c.lineTo(hx + 12, hy + 2); c.stroke();
+  } else {
+    c.fillStyle = '#FFFFFF';
+    c.beginPath(); c.ellipse(hx + 5, hy - 2, 5.2, 5.8, 0, 0, 6.3); c.fill();
+    c.fillStyle = '#241A3D';
+    c.beginPath(); c.arc(hx + 6.6, hy - 2, 2.9, 0, 6.3); c.fill();
+    c.fillStyle = '#FFFFFF';
+    c.beginPath(); c.arc(hx + 7.6, hy - 3.4, 1.1, 0, 6.3); c.fill();
+  }
   c.fillStyle = '#E2617C';
   c.beginPath(); c.ellipse(hx + 13, hy + 3, 2.6, 2.1, 0, 0, 6.3); c.fill();
   c.fillStyle = 'rgba(255,148,160,.45)';
@@ -923,6 +1191,7 @@ function render(t){
   const sy = shake > 0 ? rnd(-shake, shake) : 0;
   ctx.setTransform(dpr * scale, 0, 0, dpr * scale, sx * dpr * scale, sy * dpr * scale);
 
+  SKY = skyNow();
   sky(t);
   hillsDraw();
   ctx.save();
@@ -992,12 +1261,19 @@ const resultDist = document.getElementById('resultDist');
 const overBest   = document.getElementById('overBest');
 const overFruit  = document.getElementById('overFruit');
 const overBonus  = document.getElementById('overBonus');
+const overDist   = document.getElementById('overDist');
+const overCombo  = document.getElementById('overCombo');
 const badge      = document.getElementById('badge');
-
-function syncBest(){
-  bestVal.textContent = save.d.best;
-  hudBest.textContent = save.d.best;
-}
+const unlockNote = document.getElementById('unlockNote');
+const bestLbl    = document.getElementById('bestLbl');
+const totPlays   = document.getElementById('totPlays');
+const totFruits  = document.getElementById('totFruits');
+const modeFree   = document.getElementById('modeFree');
+const modeDaily  = document.getElementById('modeDaily');
+const chase      = document.getElementById('chase');
+const comboBox   = document.getElementById('comboBox');
+const comboX     = document.getElementById('comboX');
+const comboC     = document.getElementById('comboC');
 
 // 生き物セレクト（カードの中で小さく動く）
 const cards = [];
@@ -1006,25 +1282,61 @@ function buildPickers(){
   Object.entries(CREATURES).forEach(([key, sp]) => {
     const b = document.createElement('button');
     b.className = 'pick'; b.type = 'button';
-    b.setAttribute('aria-pressed', String(key === who));
     b.id = 'pick-' + key;
     const cc = document.createElement('canvas');
     cc.width = 140; cc.height = 140;
-    b.append(cc);
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = sp.name;
-    const sk = document.createElement('span'); sk.className = 'sk'; sk.textContent = sp.skill;
-    b.append(nm, sk);
+    const sk = document.createElement('span'); sk.className = 'sk';
+    const pb = document.createElement('span'); pb.className = 'pb';
+    b.append(cc, nm, sk, pb);
     b.addEventListener('click', () => {
+      if (!unlocked(key)) return;
       who = key; spec = sp;
       save.put({ who });
-      cards.forEach(c => c.el.setAttribute('aria-pressed', String(c.key === who)));
-      sfx.unlock(); sfx.jump();
+      refreshTitle(); sfx.unlock(); sfx.jump();
     });
     wrap.append(b);
-    cards.push({ key, sp, el:b, ctx: cc.getContext('2d') });
+    cards.push({ key, sp, el:b, sk, pb, ctx: cc.getContext('2d') });
   });
 }
 buildPickers();
+
+// タイトルの表示をまとめて更新する
+function refreshTitle(){
+  const daily = mode === 'daily';
+  const target = daily ? dailyBestNow() : save.d.best;
+  bestLbl.textContent = daily ? 'きょうのベスト' : 'さいこう記録';
+  bestVal.textContent = target;
+  hudBest.textContent = target;
+  totPlays.textContent = save.d.plays || 0;
+  totFruits.textContent = save.d.fruits || 0;
+  modeFree.setAttribute('aria-pressed', String(!daily));
+  modeDaily.setAttribute('aria-pressed', String(daily));
+
+  if (!unlocked(who)){ who = 'rabbit'; spec = CREATURES.rabbit; save.put({ who }); }
+  cards.forEach(c => {
+    const ok = unlocked(c.key);
+    c.el.disabled = !ok;
+    c.el.setAttribute('aria-pressed', String(ok && c.key === who));
+    if (ok){
+      const best = (save.d.bests || {})[c.key] || 0;
+      c.sk.textContent = c.sp.skill;
+      c.pb.className = best ? 'pb' : 'pb none';
+      c.pb.textContent = best ? 'ベスト ' + best + 'm' : 'ベスト ー';
+    } else {
+      c.sk.textContent = '実を ' + c.sp.unlock + ' こ あつめると なかまに なる';
+      c.pb.className = 'pb';
+      c.pb.textContent = (save.d.fruits || 0) + ' / ' + c.sp.unlock;
+    }
+  });
+}
+
+function setMode(m){
+  mode = m; save.put({ mode });
+  refreshTitle(); sfx.unlock(); sfx.jump();
+}
+modeFree.addEventListener('click',  () => setMode('free'));
+modeDaily.addEventListener('click', () => setMode('daily'));
 
 function drawCards(t){
   if (titleSheet.hidden) return;
@@ -1046,7 +1358,7 @@ function drawCards(t){
 document.getElementById('startBtn').addEventListener('click', startGame);
 document.getElementById('retryBtn').addEventListener('click', startGame);
 document.getElementById('backBtn').addEventListener('click', () => {
-  state = S.TITLE; overSheet.hidden = true; titleSheet.hidden = false; syncBest();
+  state = S.TITLE; overSheet.hidden = true; titleSheet.hidden = false; refreshTitle();
 });
 const muteBtn = document.getElementById('mute');
 function paintMute(){
@@ -1060,7 +1372,7 @@ paintMute();
 resize();
 reset();
 state = S.TITLE;
-syncBest();
+refreshTitle();
 requestAnimationFrame(loop);
 })();
 </script>
